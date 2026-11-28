@@ -10,7 +10,7 @@ The following guidelines summarize the required project structure and recommende
 
 ### Required conventions
 
-1. Every BuMoChi asset root must contain the seven standard directories: `AnimationClips`, `AnimationScripts`, `GodotProjects`, `Scores`, `SoundFiles`, `SoundScripts`, and `Videos`.
+1. Every BuMoChi asset root must contain the five standard directories: `AnimationClips`, `GodotProjects`, `Scripts` (containing `AnimationScripts`, `Scores`, and `SoundScripts`), `SoundFiles`, and `Videos`.
 2. Every Godot project offered by BuMoChi must have `project.godot` at the root of its project directory.
 3. Complete Godot Scenes intended for automatic BuMoChi discovery must be saved either as `.tscn` files directly in the project root or beneath the project's top-level `scenes` directory.
 4. Reusable avatars, props, user-interface components, and subordinate scene resources must be stored outside `scenes` if they should not be presented as complete performance Scenes.
@@ -44,22 +44,23 @@ These guidelines define the intended architecture. Items that depend on project 
 
 ## Godot projects in the BuMoChi asset folder
 
-The selected BuMoChi asset folder has seven standard subdirectories:
+The selected BuMoChi asset folder has five standard top-level subdirectories:
 
 ```text
 BuMoChiAssets/
 ├── AnimationClips/
-├── AnimationScripts/
 ├── GodotProjects/
-├── Scores/
+├── Scripts/
+│   ├── AnimationScripts/
+│   ├── Scores/
+│   └── SoundScripts/
 ├── SoundFiles/
-├── SoundScripts/
 └── Videos/
 ```
 
-`Bmc.setDataFolder` must create all seven directories when necessary. `BuMoChiAssets` is the default root-directory name, but the root itself is user-selectable. Changing the configured root does not move existing data automatically.
+`Bmc.setDataFolder` must create all standard directories when necessary. `BuMoChiAssets` is the default root-directory name, but the root itself is user-selectable. Changing the configured root does not move existing data automatically.
 
-The default and safe fallback is `Platform.userAppSupportDir +/+ "BuMoChiAssets"`. If the saved folder is unavailable—for example, its external drive is disconnected—BuMoChi warns and creates the local folder and its seven subdirectories. The saved preference stays unchanged. After reconnecting the drive, restart SuperCollider or select the folder again with `Bmc.setDataFolder(path)`. Assets on the disconnected drive remain unavailable until it is reconnected.
+The default and safe fallback is `Platform.userAppSupportDir +/+ "BuMoChiAssets"`. If the saved folder is unavailable—for example, its external drive is disconnected—BuMoChi warns and creates the local folder and its standard subdirectories. The saved preference stays unchanged. After reconnecting the drive, restart SuperCollider or select the folder again with `Bmc.setDataFolder(path)`. Assets on the disconnected drive remain unavailable until it is reconnected.
 
 The `GodotProjects` directory is structurally mandatory. At least one valid, VMC-controllable Godot project is required before the user can complete a Scene, preview its animation in Godot, or play a Score. BuMoChi should nevertheless permit bottom-up Clip recording and creation of unassigned Presets when no valid Godot project is available.
 

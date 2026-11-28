@@ -5,6 +5,14 @@
 
 set -u
 
+# unixCmd may inherit SuperCollider's UDP descriptors. Close them in the
+# launcher itself, before any long-lived process can inherit them again.
+if [ "${BUMOCHI_CLEAN_FDS:-0}" != 1 ]; then
+  export BUMOCHI_CLEAN_FDS=1
+  exec "${PYTHON:-python3}" "$(dirname -- "$0")/bmc_pipeline_lifecycle.py" -- /bin/bash "$0" "$@"
+fi
+unset BUMOCHI_CLEAN_FDS
+
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 if [ -f "$SCRIPT_DIR/BunrakuOSCEncoder.py" ]; then
   APP_DIR=$SCRIPT_DIR
@@ -35,6 +43,7 @@ USE_GODOT_SERVICE=1
 VERBOSE=0
 DRY_RUN=0
 STATUS_ONLY=0
+PARENT_PID=
 LOG_DIR=${BUMOCHI_LOG_DIR:-"${TMPDIR:-/tmp}/bumochi-pipeline-${USER:-user}"}
 
 PIDS=""
@@ -74,6 +83,7 @@ Pipeline options:
   --verbose              Enable verbose encoder and decoder output
   --dry-run              Validate and display commands without starting them
   --status               Exit successfully only when the local pipeline is ready
+  --parent-pid PID       Stop when the owning main process exits
   -h, --help             Show this help
 
 The default password can also be overridden independently with the
@@ -162,6 +172,18 @@ stop_all() {
   for pid in $PIDS; do
     kill "$pid" 2>/dev/null || true
   done
+  # Bound shutdown even when a child ignores TERM.
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    alive=0
+    for pid in $PIDS; do
+      kill -0 "$pid" 2>/dev/null && alive=1
+    done
+    [ "$alive" -eq 1 ] || break
+    sleep 0.5
+  done
+  for pid in $PIDS; do
+    kill -KILL "$pid" 2>/dev/null || true
+  done
   for pid in $PIDS; do
     wait "$pid" 2>/dev/null || true
   done
@@ -187,6 +209,7 @@ while [ "$#" -gt 0 ]; do
     --verbose) VERBOSE=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --status) STATUS_ONLY=1; shift ;;
+    --parent-pid) need_value "$@"; PARENT_PID=$2; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown option: $1 (use --help)" ;;
   esac
@@ -311,6 +334,9 @@ printf '\nBuMoChi pipeline is running. Press Control-C to stop all processes.\n'
 
 # Bash 3 (the macOS system Bash) has no `wait -n`, so supervise portably.
 while :; do
+  if [ -n "$PARENT_PID" ] && ! kill -0 "$PARENT_PID" 2>/dev/null; then
+    exit 0
+  fi
   index=1
   for pid in $PIDS; do
     if ! kill -0 "$pid" 2>/dev/null; then

@@ -21,11 +21,11 @@ Select one or more animation clips, choose a scene and avatar target, and check 
 Assets are media files, data files, and code files used to create a performance. There are the following assets, stored in subfolders of `BuMoChiAssets` (see [[BuMoChi Assets]]):
 
 1. AnimationClips : Motion capture data recorded as OSC messages with timestamps for timing, saved in SuperCollider text format (.scd).  Each animation clip is accompanied by presets that describes how to play back a clip or part of a clip, and how to connect it to parts or whole of avatar figures in a scene.  Each clip is stored in a folder together with its presets.
-2. AnimationScripts : SuperCollider scripts in .scd files used to configure performance parameters or to generate data and time structures.
+2. Scripts/AnimationScripts : SuperCollider scripts in .scd files used to configure performance parameters or to generate data and time structures.
 3. GodotProjects : Project folders that can be loaded by Godot. A Godot project contains at least one scene which is rendered as animated graphics.
-4. Scores : SuperCollider scripts in .scd files used to configure scenes and to play them.  Scores can be divided into part with durations specified in the comment lines between them, to specify the duration of each part and define a timeline that is played automatically.
+4. Scripts/Scores : SuperCollider scripts in .scd files used to configure scenes and to play them.  Scores can be divided into part with durations specified in the comment lines between them, to specify the duration of each part and define a timeline that is played automatically.
 5. SoundFiles : Audio files that can be used in the performance.  These files are loaded to the SuperCollider sound server (scsynth), when required by configuration scripts.
-6. SoundScripts : SuperCollider scripts in .scd files used to configure sound interaction and generate sound during performance.
+6. Scripts/SoundScripts : SuperCollider scripts in .scd files used to configure sound interaction and generate sound during performance.
 7. Videos : Video recordings and associated capture metadata produced while documenting or rendering a performance.
 unifo
 

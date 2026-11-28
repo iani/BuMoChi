@@ -50,12 +50,13 @@ BmcDataFolder {
 	}
 
 	*animationClips { ^this.root +/+ "AnimationClips" }
-	*animationScripts { ^this.root +/+ "AnimationScripts" }
+	*scripts { ^this.root +/+ "Scripts" }
+	*animationScripts { ^this.scripts +/+ "AnimationScripts" }
 	*videos { ^this.root +/+ "Videos" }
-	*scores { ^this.root +/+ "Scores" }
+	*scores { ^this.scripts +/+ "Scores" }
 	*godotProjects { ^this.root +/+ "GodotProjects" }
 	*soundFiles { ^this.root +/+ "SoundFiles" }
-	*soundScripts { ^this.root +/+ "SoundScripts" }
+	*soundScripts { ^this.scripts +/+ "SoundScripts" }
 
 	// Compatibility shortcuts for the former asset names.
 	*clips { ^this.animationClips }
@@ -75,12 +76,13 @@ BmcDataFolder {
 	*ensureDirectories {
 		this.ensureDirectory(rootDirectory);
 		this.ensureDirectory(rootDirectory +/+ "AnimationClips");
-		this.ensureDirectory(rootDirectory +/+ "AnimationScripts");
+		this.ensureDirectory(rootDirectory +/+ "Scripts");
+		this.ensureDirectory(rootDirectory +/+ "Scripts/AnimationScripts");
 		this.ensureDirectory(rootDirectory +/+ "Videos");
-		this.ensureDirectory(rootDirectory +/+ "Scores");
+		this.ensureDirectory(rootDirectory +/+ "Scripts/Scores");
 		this.ensureDirectory(rootDirectory +/+ "GodotProjects");
 		this.ensureDirectory(rootDirectory +/+ "SoundFiles");
-		this.ensureDirectory(rootDirectory +/+ "SoundScripts");
+		this.ensureDirectory(rootDirectory +/+ "Scripts/SoundScripts");
 		^rootDirectory
 	}
 

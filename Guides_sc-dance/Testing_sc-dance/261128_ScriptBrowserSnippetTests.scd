@@ -1,0 +1,94 @@
+(
+{
+var root = "/tmp/bmc_snippet_fixture", browser, source, entries, frame, message, rejected = false, received = List.new, oldDecoder;
+var assert = { |condition, label| if(condition.not) { Error(label).throw } };
+ShutDown.removeAll;
+File.mkdir(root);
+source = "//: First\n~snippetValue = 12;\n//: Second\n~snippetValue = 34;\n";
+File.use(root +/+ "snippets.scd", "w", { |f| f.write(source) });
+File.use(root +/+ "ignored.txt", "w", { |f| f.write("ignore") });
+try {
+entries = ScriptBrowser.parseSnippets(source);
+assert.(entries.size == 2, "Two snippets");
+assert.(entries[1][\label] == "//: Second", "Header labels");
+assert.(entries.collect { |entry| entry[\text] }.join == source, "Lossless ranges");
+assert.(ScriptBrowser.parseSnippets("a\n //: indented\nb").size == 1, "Column-zero delimiter only");
+assert.(ScriptBrowser.parseSnippets("preamble\n//: One\n1").first[\label] == "Preamble", "Preamble retained");
+assert.(ScriptBrowser.parseSnippets("").size == 1, "Empty source");
+assert.(ScriptBrowser.entryPaths(root).size == 1, "Only scd files");
+browser = ScriptBrowser(root);
+browser.selectSnippet(1);
+assert.(browser.scriptText.selectionStart == entries[1][\start], "Selected offset");
+assert.(browser.scriptText.selectionSize == entries[1][\length], "Selected length");
+browser.selectSnippet(0);
+assert.(browser.scriptText.currentLine == "//: First", "Moving upward anchors cursor at snippet header");
+assert.(browser.scriptText.selectedString == entries[0][\text], "Backward selection keeps whole snippet highlighted");
+browser.selectSnippet(1);
+assert.(browser.scriptText.currentLine == "//: Second", "Moving downward anchors cursor at snippet header");
+assert.(~snippetValue.isNil, "Selection never evaluates");
+browser.snippetList.keyDownAction.value(browser.snippetList, Char.nl, 0, 13, 0, 16r1000004);
+assert.(~snippetValue.isNil, "Return alone does not evaluate");
+browser.snippetList.keyDownAction.value(browser.snippetList, Char.nl, 131072, 13, 0, 16r1000004);
+assert.(~snippetValue == 34, "Shift-Return evaluates once");
+assert.(browser.evaluateSnippet == 34, "Evaluation result");
+assert.(~snippetValue == 34, "Selected snippet evaluated");
+browser.scriptText.string_(source.replace("34", "56"));
+browser.editorChanged;
+assert.(browser.isEdited, "Edits detected");
+assert.(browser.evaluateSnippet == 56, "Evaluation uses edits");
+assert.(browser.canLeave.not, "Unsaved edit protection");
+assert.(browser.save, "Save succeeds");
+assert.(File.readAllString(root +/+ "snippets.scd").contains("56"), "Save writes edits");
+assert.(browser.isEdited.not, "Save clears dirty state");
+frame = BmcFrame("Test", "SnippetTest");
+message = ScriptBrowser.messageForResult(frame, 39540);
+assert.(message[1] == 2 and: { message[2] == 39540 }, "Returned frame routed");
+assert.(frame.targetPort.isNil, "Original frame unchanged");
+oldDecoder = Bmc.decoderPort;
+protect {
+    Bmc.decoderPort_(NetAddr.langPort);
+    OSCdef(\snippetPreviewTest, { |msg| received.add(msg) }, '/bunraku/vmc/frame', recvPort: NetAddr.langPort);
+    browser.sendFrame(frame, 39540);
+    0.2.wait;
+    assert.(received.size == 1, "Exactly one preview frame sent");
+    assert.(received.first[2] == 39540, "UDP packet contains selected target");
+    ~automaticFrame = frame.withTargetPort(39541).asOSCMessage;
+    assert.(ScriptBrowser.automaticMessage(~automaticFrame) === ~automaticFrame, "Array forwarded unchanged");
+    [nil, 12, [], [123], ['/other/command', 1], frame].do { |value|
+        assert.(ScriptBrowser.automaticMessage(value).isNil, "Nonmatching results remain local")
+    };
+    browser.scriptText.string_("//:--[0]\n~automaticFrame;\n//:--[0.03]\n~localAction = 99;\n");
+    browser.rebuildSnippets;
+    browser.selectSnippet(0);
+    browser.snippetList.keyDownAction.value(browser.snippetList, Char.nl, 131072, 13, 0, 16r1000004);
+    0.1.wait;
+    assert.(received.size == 2 and: { received.last[2] == 39541 }, "Shift-Return automatically sends exactly once, preserving route");
+    ~automaticFrame = ~automaticFrame.copy.put(0, "/bunraku/vmc/frame");
+    browser.scriptText.keyDownAction.value(browser.scriptText, Char.nl, 131072, 13, 0, 16r1000004);
+    0.1.wait;
+    assert.(received.size == 3, "Editor Shift-Return accepts string address and sends once");
+    browser.setTimeRange(0, 0.03);
+    browser.runSelected;
+    0.15.wait;
+    assert.(received.size == 4 and: { ~localAction == 99 }, "Playback mixes one OSC result with local actions");
+    assert.(browser.playTask.isNil, "Mixed playback completed");
+    browser.scriptText.string_(source.replace("34", "56"));
+    browser.rebuildSnippets;
+} {
+    Bmc.decoderPort_(oldDecoder);
+    OSCdef(\snippetPreviewTest).free;
+};
+try { ScriptBrowser.messageForResult(frame.asOSCMessage, 39541) } { rejected = true };
+assert.(rejected, "Explicit legacy frame helper rejects non-BmcFrame values");
+browser.scriptText.string_("//: Ελληνικά 😀\n12;\n//: Δεύτερο\n34;");
+browser.editorChanged;
+browser.selectSnippet(1);
+assert.(browser.scriptText.selectedString == browser.snippets[1][\text], "Unicode selection");
+assert.(browser.scriptText.currentLine == "//: Δεύτερο", "Unicode cursor anchored at header");
+assert.(browser.save, "Unicode save");
+browser.close;
+"SNIPPET_TESTS_PASSED".postln;
+0.exit;
+} { |error| error.reportError; 1.exit };
+}.fork(AppClock);
+)

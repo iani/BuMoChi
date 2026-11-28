@@ -77,7 +77,7 @@ Presets   | mother_enters      | slow_walk    | bird_gesture
 Score definitions should be stored as human-readable `.scd` data beneath:
 
 ```text
-BuMoChiAssets/Scores
+BuMoChiAssets/Scripts/Scores
 ```
 
 Each Score should use one named file. It stores its Godot-project reference, Scene references, ordered timeline cues, and timing—not Clip data, Preset contents, or Godot node trees.

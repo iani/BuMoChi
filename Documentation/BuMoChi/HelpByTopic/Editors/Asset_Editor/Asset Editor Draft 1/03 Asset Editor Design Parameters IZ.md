@@ -1,17 +1,18 @@
 # 1. Use a single BuMoChi asset folder
 
-> **Implementation comment (2026-09-04):** This is now the implemented storage rule. `Bmc.dataFolder` returns the root and `Bmc.setDataFolder(path)` sets it; calling `Bmc.setDataFolder` without a path opens the folder chooser. The root contains `AnimationClips`, `AnimationScripts`, `GodotProjects`, `Scores`, `SoundFiles`, `SoundScripts`, and `Videos`. Changing the root updates the clip library and video-take destination; `Bmc.scoreDirectory` and `Bmc.projectDirectory` return the corresponding directories. Existing data is not moved automatically.
+> **Implementation comment (2026-09-04):** This is now the implemented storage rule. `Bmc.dataFolder` returns the root and `Bmc.setDataFolder(path)` sets it; calling `Bmc.setDataFolder` without a path opens the folder chooser. The root contains `AnimationClips`, `GodotProjects`, `Scripts` (containing `AnimationScripts`, `Scores`, and `SoundScripts`), `SoundFiles`, and `Videos`. Changing the root updates the clip library and video-take destination; `Bmc.scoreDirectory` and `Bmc.projectDirectory` return the corresponding directories. Existing data is not moved automatically.
 
 Use a single BuMoChi asset folder as follows:
 
 BuMoChiAssets
 Subfolders:
 	AnimationClips
-	AnimationScripts
 	GodotProjects
-	Scores
+	Scripts
+		AnimationScripts
+		Scores
+		SoundScripts
 	SoundFiles
-	SoundScripts
 	Videos
 
 The default location of `BuMoChiAssets` is `Platform.userAppSupportDir +/+ "BuMoChiAssets"`.

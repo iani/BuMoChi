@@ -16,26 +16,30 @@ if(BmcDataFolder.defaultRoot.basename != "BuMoChiAssets") {
 protect {
     Bmc.setDataFolder(testRoot);
     checkDirectory.(testRoot);
+	checkDirectory.(testRoot +/+ "Scripts");
+	if(Bmc.scriptDirectory != (testRoot +/+ "Scripts").standardizePath) {
+		Error("Bmc.scriptDirectory does not follow Bmc.setDataFolder").throw
+	};
 	checkDirectory.(testRoot +/+ "AnimationClips");
-	checkDirectory.(testRoot +/+ "AnimationScripts");
+	checkDirectory.(testRoot +/+ "Scripts/AnimationScripts");
 	checkDirectory.(testRoot +/+ "Videos");
-	checkDirectory.(testRoot +/+ "Scores");
+	checkDirectory.(testRoot +/+ "Scripts/Scores");
 	checkDirectory.(testRoot +/+ "GodotProjects");
 	checkDirectory.(testRoot +/+ "SoundFiles");
-	checkDirectory.(testRoot +/+ "SoundScripts");
+	checkDirectory.(testRoot +/+ "Scripts/SoundScripts");
 	if(Bmc.animationClipDirectory != (testRoot +/+ "AnimationClips").standardizePath) {
 		Error("Bmc.animationClipDirectory does not follow Bmc.setDataFolder").throw
 	};
-	if(Bmc.animationScriptDirectory != (testRoot +/+ "AnimationScripts").standardizePath) {
+	if(Bmc.animationScriptDirectory != (testRoot +/+ "Scripts/AnimationScripts").standardizePath) {
 		Error("Bmc.animationScriptDirectory does not follow Bmc.setDataFolder").throw
 	};
 	if(Bmc.soundFileDirectory != (testRoot +/+ "SoundFiles").standardizePath) {
 		Error("Bmc.soundFileDirectory does not follow Bmc.setDataFolder").throw
 	};
-	if(Bmc.soundScriptDirectory != (testRoot +/+ "SoundScripts").standardizePath) {
+	if(Bmc.soundScriptDirectory != (testRoot +/+ "Scripts/SoundScripts").standardizePath) {
 		Error("Bmc.soundScriptDirectory does not follow Bmc.setDataFolder").throw
 	};
-	if(Bmc.scoreDirectory != (testRoot +/+ "Scores").standardizePath) {
+	if(Bmc.scoreDirectory != (testRoot +/+ "Scripts/Scores").standardizePath) {
 		Error("Bmc.scoreDirectory does not follow Bmc.setDataFolder").throw
 	};
 	if(Bmc.sequenceDirectory != Bmc.scoreDirectory) {

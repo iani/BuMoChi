@@ -1,5 +1,6 @@
 BmcGodotInspector {
 	classvar godotExecutable, requestSerial = 0;
+	classvar activeProject, activeScene, activePID, activePorts = #[];
 
 	*defaultExecutable {
 		if(thisProcess.platform.name == \osx) {
@@ -61,16 +62,47 @@ BmcGodotInspector {
 
 	*launchScene { |projectName, scenePath, ports, action|
 		^this.submitRequest(\launch, projectName, scenePath.asString,
-			ports ?? { #[] }, action, true)
+			ports ?? { #[] }, { |data, error, outputPath|
+				this.trackRuntime(projectName, scenePath, ports, data, error);
+				action.value(data, error, outputPath)
+			}, true)
 	}
 
 	*runtimeStatus { |projectName, scenePath, ports, action|
 		^this.submitRequest(\status, projectName, scenePath.asString,
-			ports ?? { #[] }, action, true)
+			ports ?? { #[] }, { |data, error, outputPath|
+				this.trackRuntime(projectName, scenePath, ports, data, error);
+				action.value(data, error, outputPath)
+			}, true)
 	}
 
 	*stopScene { |projectName, scenePath, action|
-		^this.submitRequest(\stop, projectName, scenePath.asString, #[], action, true)
+		^this.submitRequest(\stop, projectName, scenePath.asString, #[], { |data, error, outputPath|
+			if(error.isNil) { activePorts = #[]; activePID = nil };
+			action.value(data, error, outputPath)
+		}, true)
+	}
+
+	// Targets of the one runtime scene managed by the Godot service, rather
+	// than the merely selected/saved BmcScene or an arbitrary default port.
+	*trackRuntime { |projectName, scenePath, ports, data, error|
+		if(error.isNil and: { data.notNil }) {
+			if(data[\running] == true) {
+				activeProject = projectName; activeScene = scenePath;
+				activePID = data[\pid];
+				activePorts = (ports ?? { #[] }).collect(_.asInteger)
+					.select { |port| port > 0 and: { port <= 65535 } }.asSet.asArray.sort
+			} {
+				if(projectName == activeProject and: { scenePath == activeScene }) {
+					activePorts = #[]; activePID = nil
+				}
+			}
+		};
+	}
+
+	*activeTargetPorts {
+		if(activePID.isNil or: { activePID.pidRunning.not } or: { this.serviceReady.not }) { ^#[] };
+		^activePorts.copy
 	}
 
 	*submit { |projectName, action, returnData = false|

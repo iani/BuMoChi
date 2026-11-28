@@ -36,12 +36,12 @@ Bmc.godotProjectDirectory.postln;
 (
 var root = Bmc.dataFolder;
 var clips = root +/+ "AnimationClips";
-var animationScripts = root +/+ "AnimationScripts";
+var animationScripts = root +/+ "Scripts/AnimationScripts";
 var videos = root +/+ "Videos";
-var scores = root +/+ "Scores";
+var scores = root +/+ "Scripts/Scores";
 var projects = root +/+ "GodotProjects";
 var soundFiles = root +/+ "SoundFiles";
-var soundScripts = root +/+ "SoundScripts";
+var soundScripts = root +/+ "Scripts/SoundScripts";
 var checkDirectory = { |path, label|
 	if(File.exists(path).not) {
 		Error("FAIL: % directory was not created: %".format(label, path)).throw

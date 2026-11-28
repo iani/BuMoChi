@@ -11,10 +11,13 @@ BmcAssetEditor {
 	var animateCameraButton, recordClipButton;
 	var newClipNameField, frameCountBox, cameraDataBox, statusTick = 0, activeRecordingName;
 	var pipelineWaiter;
+	var hostWindow, compact = false, readyAction;
+	var <>targetSelectionAction;
 
-	*new { ^super.new.init }
+	*new { |hostWindow, compact = false, readyAction| ^super.new.init(hostWindow, compact, readyAction) }
 
-	init {
+	init { |argHostWindow, argCompact = false, argReadyAction|
+		hostWindow = argHostWindow; compact = argCompact; readyAction = argReadyAction;
 		avatarMappings = IdentityDictionary.new;
 		scenePresetAssignments = IdentityDictionary.new;
 		this.build;
@@ -44,6 +47,20 @@ BmcAssetEditor {
 				})
 			}
 		}).play(AppClock);
+		^this
+	}
+
+	stopPipeline {
+		if(pipelineWaiter.notNil) {
+			pipelineWaiter.stop;
+			pipelineWaiter = nil
+		};
+		this.setStatus("Stopping BuMoChi pipeline...");
+		Bmc.stopPipeline({ |exitCode|
+			this.setStatus(if(exitCode == 0) {
+				"BuMoChi pipeline stopped."
+			} { Bmc.pipelineError ?? { "Pipeline cleanup is already running." } })
+		});
 		^this
 	}
 
@@ -111,7 +128,16 @@ BmcAssetEditor {
 		if(index.inclusivelyBetween(0, avatars.size - 1)) {
 			avatarNameField.string_(this.targetNameFor(avatars[index]).asString)
 		};
+		targetSelectionAction.value(this);
 		^this
+	}
+
+	selectedTargetPort {
+		var avatars = this.currentAvatars, index = avatarList.value, port;
+		if(index.isNil or: { index < 0 } or: { index >= avatars.size }) { ^nil };
+		port = avatars[index][\vmcPort];
+		if(port.isNil or: { port.asInteger < 1 } or: { port.asInteger > 65535 }) { ^nil };
+		^port.asInteger
 	}
 
 	confirmAvatarName {
@@ -495,8 +521,12 @@ BmcAssetEditor {
 		filesystemScenes = Bmc.projectScenes(selectedProject);
 		sceneList.items_(filesystemScenes);
 		avatarList.items_(#[]);
-		details.string_("Project folder: %\nGodot inspection pending"
-			.format(BmcGodotProjectLibrary.projectPath(selectedProject)));
+		details.string_(if(compact) {
+			"Godot Project: %    |    Scene: %    |    Root node: awaiting inspection"
+			.format(selectedProject, filesystemScenes.first ?? { "none" })
+		} {
+			"Project folder: %\nGodot inspection pending".format(BmcGodotProjectLibrary.projectPath(selectedProject))
+		});
 		if(filesystemScenes.notEmpty) {
 			sceneList.value_(0);
 			selectedScene = filesystemScenes.first
@@ -541,6 +571,10 @@ BmcAssetEditor {
 		var scenes, scene, avatars;
 		if(inspection.isNil) {
 			selectedScene = sceneList.items[index];
+			if(compact) {
+				details.string_("Godot Project: %    |    Scene: %    |    Root node: awaiting inspection"
+					.format(selectedProject, selectedScene));
+			};
 			^this
 		};
 		scenes = inspection[\scenes] ?? { #[] };
@@ -549,25 +583,45 @@ BmcAssetEditor {
 		selectedScene = scene[\path];
 		avatars = scene[\avatarCandidates] ?? { #[] };
 		this.refreshAvatarList;
-		details.string_(
+		details.string_(if(compact) {
+			"Godot Project: %    |    Scene: %    |    Root node: %"
+			.format(inspection[\projectName], scene[\path], scene[\rootName])
+		} {
 			"Godot project: %\nScene: %\nRoot node: %\nLoadable: %\nAvatars: %"
-			.format(inspection[\projectName], scene[\path], scene[\rootName],
-				scene[\loadable], avatars.size)
-		);
+			.format(inspection[\projectName], scene[\path], scene[\rootName], scene[\loadable], avatars.size)
+		});
 		^this
 	}
 
 	build {
 		{
+			var controlRows;
 			var reloadButton = Button().states_([["Reload"]]);
 			var selectAssetFolderButton = Button().states_([["Select Asset Folder"]]);
-			var startPipelineButton = Button().states_([["Start BMC Pipeline"]]);
+			var startPipelineButton = Button().states_([
+				["Start BuMoChi pipeline"], ["Stop BuMoChi pipeline"]
+			]).value_(Bmc.pipelineRunning.asInteger);
+			var resetPipelineButton = Button().states_([["Reset ports & restart"]]);
 			var openXRAnimatorButton = Button().states_([["Open XR-Animator"]]);
-			window = Window("BuMoChi Asset Editor", Rect(120, 80, 1000, 720));
+			window = hostWindow ?? { Window("BuMoChi Asset Editor", Rect(120, 80, 1000, 720)) };
 			assetPathField = TextField().string_(Bmc.dataFolder).setProperty(\readOnly, true);
 			selectAssetFolderButton.action_({ this.selectAssetFolder });
-			startPipelineButton.action_({
-				try { this.startPipeline } { |error| this.showError(error) }
+			startPipelineButton.action_({ |button|
+				try {
+					if(Bmc.pipelineRunning) { this.stopPipeline } { this.startPipeline }
+				} { |error| this.showError(error) };
+				button.value_(Bmc.pipelineRunning.asInteger)
+			});
+			resetPipelineButton.action_({ |button|
+				button.enabled_(false);
+				if(pipelineWaiter.notNil) { pipelineWaiter.stop; pipelineWaiter = nil };
+				this.setStatus("Closing pipeline helpers and restarting...");
+				Bmc.restartPipeline({ |exitCode|
+					button.enabled_(true);
+					if(exitCode == 0) { this.startPipeline } {
+						this.setStatus(Bmc.pipelineError ?? { "Pipeline cleanup is already running." })
+					}
+				})
 			});
 			openXRAnimatorButton.action_({
 				try {
@@ -594,7 +648,9 @@ BmcAssetEditor {
 			runningBox = CheckBox().string_("Godot Scene running").enabled_(false);
 			listeningBox = CheckBox().string_("VMC listening").enabled_(false);
 			cameraDataBox = CheckBox().string_("Camera data on").enabled_(false);
-			details = TextView().editable_(false).minHeight_(55).maxHeight_(75);
+			details = if(compact) {
+				TextField().setProperty(\readOnly, true).fixedHeight_(24)
+			} { TextView().editable_(false).minHeight_(55).maxHeight_(75) };
 			statusText = TextView().editable_(false).minHeight_(32).maxHeight_(48);
 			clipList = ListView().minWidth_(220);
 			presetList = ListView().minWidth_(220);
@@ -667,10 +723,24 @@ BmcAssetEditor {
 			reloadButton.action_({
 				try { this.reloadAssets } { |error| this.showError(error) }
 			});
-			projectView = View().maxHeight_(420);
+			if(compact) {
+				startPipelineButton.states_([["Start pipeline"], ["Stop pipeline"]]);
+				resetPipelineButton.states_([["Reset & restart"]]);
+				openXRAnimatorButton.states_([["XR-Animator"]]);
+				listeningBox.string_("VMC listening");
+				cameraDataBox.string_("Camera data");
+				runningBox.string_("Scene running");
+				animateCameraButton.states_([["Animate camera"], ["Stop camera"]]);
+				controlRows = HLayout(startPipelineButton, resetPipelineButton, openXRAnimatorButton,
+					listeningBox, cameraDataBox, runningBox, playSceneButton, animateCameraButton).spacing_(4);
+			} {
+				controlRows = VLayout(
+					HLayout(startPipelineButton, resetPipelineButton, openXRAnimatorButton),
+					HLayout(listeningBox, cameraDataBox, runningBox, playSceneButton, animateCameraButton));
+			};
+			projectView = View(window).maxHeight_(if(compact) { 270 } { 420 });
 			projectView.layout = VLayout(
-				HLayout(startPipelineButton, openXRAnimatorButton, listeningBox, cameraDataBox, runningBox,
-					playSceneButton, animateCameraButton),
+				controlRows,
 				HLayout(assetPathField, reloadButton, selectAssetFolderButton),
 				statusText,
 				HLayout(
@@ -683,11 +753,14 @@ BmcAssetEditor {
 						avatarNameField,
 						confirmAvatarButton
 					)
-				), details,
-				HLayout(addPresetButton, playPresetButton,
-					stopPresetButton)
+				), details
 			);
-			clipPresetView = View();
+			if(compact) {
+				projectView.layout.margins_(0).spacing_(4);
+			} {
+				projectView.layout.add(HLayout(addPresetButton, playPresetButton, stopPresetButton));
+			};
+			clipPresetView = View(window);
 			clipPresetView.layout = VLayout(
 				HLayout(
 					StaticText().string_("Animation clip name"),
@@ -706,9 +779,13 @@ BmcAssetEditor {
 					)
 				)
 			);
-			window.layout = VLayout(projectView, clipPresetView);
+			if(compact) {
+				clipPresetView.visible_(false);
+				addPresetButton.visible_(false); playPresetButton.visible_(false); stopPresetButton.visible_(false);
+			} { window.layout = VLayout(projectView, clipPresetView) };
 			statusUpdater = Routine({
 				loop {
+					startPipelineButton.value_(Bmc.pipelineRunning.asInteger);
 					cameraDataBox.value_(Bmc.animationDataInputActive.asInteger);
 					animateCameraButton.value_(Bmc.cameraAnimationActive.asInteger);
 					recordClipButton.value_(Bmc.isRecording.asInteger);
@@ -718,13 +795,14 @@ BmcAssetEditor {
 					0.25.wait
 				}
 			}).play(AppClock);
-			window.onClose_({
+			window.onClose_(window.onClose.addFunc({
 				statusUpdater.stop;
 				if(pipelineWaiter.notNil) { pipelineWaiter.stop }
-			});
+			}));
 			this.refreshProjects;
 			this.refreshClips;
-			window.front
+			readyAction.value(this);
+			if(hostWindow.isNil) { window.front }
 		}.defer;
 		^this
 	}

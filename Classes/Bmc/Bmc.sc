@@ -16,7 +16,7 @@ Bmc {
 	classvar <decoderPort, <forwardDecoder;
 	classvar <compositor;
 	classvar <cameraSource, <cameraTarget, <cameraAnimationActive = true;
-	classvar <pipelineProcessID, <pipelineError;
+	classvar <pipelineProcessID, <pipelineError, <pipelineStopping = false;
 	classvar <sceneCompositorWindow;
 
 	*initClass {
@@ -135,6 +135,7 @@ Bmc {
 
 	*startPipeline {
 		var command;
+		if(pipelineStopping) { Error("Pipeline cleanup is still running").throw };
 		this.start(dispatcher.port);
 		if(this.pipelineRunning) { ^this };
 		if(File.exists(this.pipelineStartPath).not) {
@@ -145,6 +146,7 @@ Bmc {
 		command = if(thisProcess.platform.name == \windows) {
 			this.windowsPipelineCommand
 		} { ["/bin/bash", this.pipelineStartPath] } ++ [
+			"--parent-pid", thisProcess.pid.asString,
 			"--bmc-port", dispatcher.port.asString,
 			"--decoder-port", decoderPort.asString];
 		pipelineProcessID = command.unixCmd({ |exitCode, pid|
@@ -160,14 +162,44 @@ Bmc {
 		^this
 	}
 
-	*stopPipeline {
-		if(this.pipelineRunning) {
-			if(thisProcess.platform.name == \windows) {
-				(this.windowsPipelineCommand ++ ["--stop"]).unixCmd
-			} {
-				["/bin/kill", "-TERM", pipelineProcessID.asString].unixCmd
-			};
+	*stopPipeline { |action|
+		var command;
+		if(pipelineStopping) { action.value(1); ^this };
+		pipelineStopping = true;
+		this.stop;
+		// Scan only this installation's known helpers, including orphans from
+		// an earlier language session. Never kill arbitrary port owners.
+		command = if(thisProcess.platform.name == \windows) {
+			this.windowsPipelineCommand ++ ["--stop"]
+		} {
+			["python3", BmcGodotInspector.applicationDirectory +/+ "bmc_pipeline_lifecycle.py", "--reset"]
 		};
+		command.unixCmd({ |exitCode|
+			{
+				pipelineStopping = false;
+				if(exitCode == 0) {
+					pipelineProcessID = nil;
+					pipelineError = nil
+				} {
+					pipelineError = "Pipeline cleanup failed. See the post window.";
+					pipelineError.warn
+				};
+				action.value(exitCode)
+			}.defer
+		}, true);
+		^this
+	}
+
+	*restartPipeline { |action|
+		this.stopPipeline({ |exitCode|
+			if(exitCode == 0) {
+				try { this.startPipeline; action.value(0) } { |error|
+					pipelineError = error.errorString;
+					error.reportError;
+					action.value(1)
+				}
+			} { action.value(exitCode) }
+		});
 		^this
 	}
 
@@ -628,6 +660,7 @@ Bmc {
 	}
 	*dataFolder { ^BmcDataFolder.root }
 	*animationClipDirectory { ^BmcDataFolder.animationClips }
+	*scriptDirectory { ^BmcDataFolder.scripts }
 	*animationScriptDirectory { ^BmcDataFolder.animationScripts }
 	*videoDirectory { ^BmcDataFolder.videos }
 	*scoreDirectory { ^BmcDataFolder.scores }
@@ -697,6 +730,10 @@ Bmc {
 	*postClipDirectory { ^this.clipDirectory.postln }
 	*refreshSavedClips { ^library.refreshSaved }
 	*showClips { ^library.show }
+	*codingWindow { |directory| ^CodingWindow(directory ?? { this.scriptDirectory }) }
+
+	*scriptBrowser { |directory| ^ScriptBrowser(directory ?? { this.scriptDirectory }) }
+
 	*clipEditor { |name|
 		if(name.notNil) { library.select(name) };
 		clipEditorWindow = BmcClipEditor(library, presetLibrary, name ?? { library.currentName });

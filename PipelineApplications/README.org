@@ -57,3 +57,21 @@ the guides.
 
 Two listeners cannot use the same port on the same computer. Stop all
 processes from one test before starting the next.
+
+* Pipeline reset and shutdown
+The Asset Editor's =Reset ports & restart= button stops this installation's
+pipeline helpers (including orphaned helpers), waits for cleanup, and restarts
+the pipeline. The same operation is available as =Bmc.restartPipeline=;
+=Bmc.stopPipeline= stops helpers and Bmc playback/recording.
+
+The launcher closes inherited SuperCollider sockets before starting helpers.
+Pipelines started by Bmc also monitor the language PID and stop when it exits.
+Normal language shutdown/recompilation requests cleanup, including Godot projects
+owned by the helper service. The repository-root launcher delegates to the same
+implementation as the Asset Editor.
+
+SuperCollider 3.13 has no individual UDP-port close API: its Bmc receive socket
+stays open until language exit; reset recreates the responder on that socket.
+External applications such as XR-Animator and unrelated port owners are not
+terminated. If an unrelated application owns a required port, startup reports
+the conflict rather than killing that application.

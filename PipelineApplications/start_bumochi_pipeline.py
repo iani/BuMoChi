@@ -17,6 +17,7 @@ def main():
     parser.add_argument('--bmc-port', type=int, default=57130)
     parser.add_argument('--encoder-port', type=int, default=39537)
     parser.add_argument('--decoder-port', type=int, default=39538)
+    parser.add_argument('--parent-pid', type=int)
     parser.add_argument('--status', action='store_true')
     parser.add_argument('--stop', action='store_true')
     parser.add_argument('--dry-run', action='store_true')
@@ -33,6 +34,11 @@ def main():
     if args.stop:
         if active:
             stop_file.touch()
+        deadline = time.monotonic() + 30
+        while state.exists() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if state.exists():
+            raise RuntimeError('Pipeline did not stop; inspect pipeline logs')
         return 0
     if active:
         raise RuntimeError('A pipeline is already running; stop it before restarting.')
@@ -74,6 +80,20 @@ def main():
             children.append(subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT))
         time.sleep(0.5)
         while not stopping and not stop_file.exists():
+            if args.parent_pid:
+                # Windows os.kill(pid, 0) may terminate the target; use a handle.
+                import ctypes
+                kernel = ctypes.windll.kernel32
+                kernel.OpenProcess.restype = ctypes.c_void_p
+                handle = kernel.OpenProcess(0x100000, False, args.parent_pid)
+                if not handle:
+                    break
+                kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+                kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+                exited = kernel.WaitForSingleObject(handle, 0) == 0
+                kernel.CloseHandle(handle)
+                if exited:
+                    break
             if any(p.poll() is not None for p in children):
                 raise RuntimeError('A pipeline process stopped. See logs in ' + str(spool))
             state.write_text(str(os.getpid()), encoding='ascii')
