@@ -42,8 +42,10 @@ BmcClipPlayer {
 	}
 	rate_ { |newRate|
 		newRate = newRate.asFloat;
+		if(newRate.isNaN or: { newRate.abs == inf }) { Error("Playback rate must be finite").throw };
 		if(newRate.abs > 100) { Error("BmcClipPlayer rate must be between -100 and 100").throw };
 		rate = newRate;
+		if(rate == 0 and: { isPlaying }) { this.pause };
 	}
 	loop_ { |flag| looping = flag.asBoolean }
 	startFrame_ { |index|
@@ -98,6 +100,14 @@ BmcClipPlayer {
 					rate < 0 and: { currentIndex <= startFrame }
 				}) {
 					if(looping) {
+						// Yield even for a one-frame/zero-duration loop.
+						waitTime = if(endFrame > startFrame) {
+							if(rate > 0) { clip.timeAt(endFrame) - clip.timeAt(endFrame - 1) } {
+								clip.timeAt(startFrame + 1) - clip.timeAt(startFrame)
+							}
+						} { 1/30 };
+						if(waitTime <= 0) { waitTime = 1/30 };
+						(waitTime / rate.abs).wait;
 						currentIndex = if(rate > 0) { startFrame } { endFrame }
 					} {
 						isPlaying = false
@@ -141,6 +151,7 @@ BmcClipPlayer {
 	}
 	freeze { ^this.pause }
 	resume {
+		if(rate == 0) { Error("Set a nonzero rate before resuming playback").throw };
 		if(task.notNil and: { isPlaying } and: { isPaused }) {
 			task.resume;
 			isPaused = false;

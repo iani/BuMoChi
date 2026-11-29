@@ -14,6 +14,8 @@ RUNNING = True
 PROJECT_PROCESSES: dict[str, subprocess.Popen[str]] = {}
 PROJECT_LOGS: dict[str, object] = {}
 PROJECT_SCENES: dict[str, str] = {}
+PROJECT_READY: dict[str, Path] = {}
+CONTROL_PORT = 57132
 
 def stop(_signal: int, _frame: object) -> None:
     global RUNNING
@@ -103,6 +105,7 @@ def stop_launched_projects() -> None:
     PROJECT_PROCESSES.clear()
     PROJECT_LOGS.clear()
     PROJECT_SCENES.clear()
+    PROJECT_READY.clear()
 
 def process_request(request: Path) -> None:
     # SuperCollider has no portable atomic-rename primitive. Give its tiny
@@ -137,27 +140,41 @@ def process_request(request: Path) -> None:
             # Stop our previous project before checking the next project's ports.
             stop_launched_projects()
             time.sleep(0.2)
-            conflicts = occupied_ports(ports)
+            conflicts = occupied_ports(ports + [CONTROL_PORT])
             if conflicts:
                 raise RuntimeError(
-                    "Required VMC UDP port(s) already in use: "
+                    "Required Godot UDP port(s) already in use: "
                     + ", ".join(str(port) for port in conflicts))
             log_path = request.parent / f"godot-{request_id}.log"
             log = log_path.open("w", encoding="utf-8")
+            ready_path = request.parent / f"godot-{request_id}.ready"
+            ready_path.unlink(missing_ok=True)
+            runtime = str(Path(__file__).with_name("bmc_godot_runtime.gd"))
             process = subprocess.Popen(
-                [executable, "--path", project_path, argument],
+                [executable, "--path", project_path, "--script", runtime, "--",
+                 "--bmc-scene", argument, "--bmc-ready", str(ready_path),
+                 "--bmc-control-port", str(CONTROL_PORT)],
                 stdout=log, stderr=subprocess.STDOUT, text=True,
             )
             PROJECT_PROCESSES[project_path] = process
             PROJECT_SCENES[project_path] = argument
             PROJECT_LOGS[project_path] = log
-            time.sleep(0.4)
+            PROJECT_READY[project_path] = ready_path
+            deadline = time.monotonic() + 10
+            open_ports = []
+            while process.poll() is None and time.monotonic() < deadline:
+                open_ports = listening_ports(process.pid, ports)
+                if ready_path.is_file() and len(open_ports) == len(ports):
+                    break
+                time.sleep(0.1)
             running = process.poll() is None
             write_report(output_path, {
                 "format": "bumochiGodotRuntimeStatus", "formatVersion": 1,
                 "action": "launch", "projectPath": project_path,
                 "scenePath": argument, "running": running,
-                "listening": False, "listeningPorts": [], "pid": process.pid,
+                "listening": len(open_ports) == len(ports), "listeningPorts": open_ports,
+                "controlReady": ready_path.is_file() and running,
+                "controlPort": CONTROL_PORT, "pid": process.pid,
                 "logPath": str(log_path),
             })
             if not running:
@@ -172,7 +189,9 @@ def process_request(request: Path) -> None:
                 "format": "bumochiGodotRuntimeStatus", "formatVersion": 1,
                 "action": "status", "projectPath": project_path,
                 "scenePath": argument, "running": running,
-                "listening": bool(ports) and len(open_ports) == len(ports),
+                "listening": running and len(open_ports) == len(ports),
+                "controlReady": running and project_path in PROJECT_READY and PROJECT_READY[project_path].is_file(),
+                "controlPort": CONTROL_PORT,
                 "listeningPorts": open_ports,
                 "expectedPorts": ports,
                 "pid": process.pid if running else None,

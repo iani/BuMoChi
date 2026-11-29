@@ -1,5 +1,7 @@
 BmcGodotInspector {
 	classvar godotExecutable, requestSerial = 0;
+	classvar <>serviceSpoolDirectory;
+	classvar serviceWaiters;
 	classvar activeProject, activeScene, activePID, activePorts = #[];
 
 	*defaultExecutable {
@@ -33,6 +35,7 @@ BmcGodotInspector {
 	*scriptPath { ^this.applicationDirectory +/+ "bmc_godot_inspector.gd" }
 	*serviceStartPath { ^this.applicationDirectory +/+ "start_bumochi_godot_service.sh" }
 	*serviceDirectory {
+		if(serviceSpoolDirectory.notNil) { ^serviceSpoolDirectory };
 		^if(thisProcess.platform.name == \windows) {
 			Platform.userAppSupportDir +/+ "bumochi-godot-service"
 		} { "/tmp/bumochi-godot-service" }
@@ -42,6 +45,31 @@ BmcGodotInspector {
 		if(File.exists(path).not) { ^false };
 		pid = (File.readAllString(path) ?? { "" }).split($\n).first.asInteger;
 		^pid > 0 and: { pid.pidRunning }
+	}
+
+	// One asynchronous startup per language process; all callers share readiness.
+	*ensureService { |action|
+		if(this.serviceReady) { action.value(nil); ^this };
+		if(serviceWaiters.notNil) { serviceWaiters.add(action); ^this };
+		serviceWaiters = List[action];
+		Routine {
+			var error, pid, waited = 0, callbacks;
+			try {
+				File.delete(this.serviceDirectory +/+ "service.stop");
+				pid = [if(thisProcess.platform.name == \windows) { "python" } { "python3" },
+					this.applicationDirectory +/+ "bmc_godot_service.py",
+					"--spool-dir", this.serviceDirectory].unixCmd;
+				while { this.serviceReady.not and: { waited < 10 } and: { pid.pidRunning } } {
+					0.1.wait; waited = waited + 0.1;
+				};
+				if(this.serviceReady.not) { error = "Could not start BuMoChi Godot service (Python 3 is required)." };
+			} { |exception| error = exception.errorString };
+			callbacks = serviceWaiters; serviceWaiters = nil;
+			callbacks.do { |callback|
+				try { callback.value(error) } { |exception| exception.reportError };
+			};
+		}.play(AppClock);
+		^this
 	}
 
 	*nextRequestID {
@@ -79,6 +107,7 @@ BmcGodotInspector {
 	*stopScene { |projectName, scenePath, action|
 		^this.submitRequest(\stop, projectName, scenePath.asString, #[], { |data, error, outputPath|
 			if(error.isNil) { activePorts = #[]; activePID = nil };
+			BmcSession.default.markRuntime(projectName, scenePath, data, error);
 			action.value(data, error, outputPath)
 		}, true)
 	}
@@ -86,6 +115,7 @@ BmcGodotInspector {
 	// Targets of the one runtime scene managed by the Godot service, rather
 	// than the merely selected/saved BmcScene or an arbitrary default port.
 	*trackRuntime { |projectName, scenePath, ports, data, error|
+		BmcSession.default.markRuntime(projectName, scenePath, data, error);
 		if(error.isNil and: { data.notNil }) {
 			if(data[\running] == true) {
 				activeProject = projectName; activeScene = scenePath;

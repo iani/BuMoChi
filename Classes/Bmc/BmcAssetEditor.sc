@@ -90,7 +90,9 @@ BmcAssetEditor {
 	}
 
 	targetNameFor { |avatar|
-		^avatarMappings[this.avatarKey(avatar)] ?? { avatar[\name].asSymbol }
+		^if(Bmc.session.project == selectedProject and: { Bmc.session.scene == selectedScene }) {
+			Bmc.session.targetName(avatar[\nodePath], avatar[\name])
+		} { avatarMappings[this.avatarKey(avatar)] ?? { avatar[\name].asSymbol } }
 	}
 
 	targetNames {
@@ -126,7 +128,10 @@ BmcAssetEditor {
 	selectAvatarAt { |index|
 		var avatars = this.currentAvatars;
 		if(index.inclusivelyBetween(0, avatars.size - 1)) {
-			avatarNameField.string_(this.targetNameFor(avatars[index]).asString)
+			avatarNameField.string_(this.targetNameFor(avatars[index]).asString);
+			if(Bmc.session.targets.includesKey(this.targetNameFor(avatars[index]))) {
+				Bmc.session.selectTarget(this.targetNameFor(avatars[index]))
+			}
 		};
 		targetSelectionAction.value(this);
 		^this
@@ -157,6 +162,7 @@ BmcAssetEditor {
 			Error("Target name is already used in this Scene: %".format(name)).throw
 		};
 		avatarMappings[this.avatarKey(avatar)] = name.asSymbol;
+		Bmc.session.renameTarget(avatar[\nodePath], name);
 		this.refreshAvatarList(index);
 		this.setStatus("Confirmed target % for node %"
 			.format(name, avatar[\nodePath]));
@@ -501,19 +507,21 @@ BmcAssetEditor {
 			sceneList.items_(#[]);
 			avatarList.items_(#[])
 		} {
-			projectList.value_(0);
-			this.selectProject(projects.first)
+			projectList.value_(projects.indexOfEqual(Bmc.session.project) ?? { 0 });
+			this.selectProject(projects[projectList.value])
 		};
 		^this
 	}
 
 	selectProject { |projectName|
-		var filesystemScenes, revision;
+		var filesystemScenes, revision, sessionRevision;
 		projectRevision = projectRevision + 1;
 		revision = projectRevision;
 		playSceneButton.value_(0);
 		avatarNameField.string_("");
 		selectedProject = projectName.asSymbol;
+		Bmc.session.selectProject(projectName);
+		sessionRevision = Bmc.session.revision;
 		selectedScene = nil;
 		runningBox.value_(0);
 		listeningBox.value_(0);
@@ -538,7 +546,8 @@ BmcAssetEditor {
 		this.setStatus("Inspecting % with Godot...".format(selectedProject));
 		Bmc.inspectProjectData(selectedProject, { |data, error|
 			{
-				if(revision == projectRevision and: { selectedProject == projectName.asSymbol }) {
+				if(revision == projectRevision and: { selectedProject == projectName.asSymbol }
+					and: { sessionRevision == Bmc.session.revision }) {
 					if(error.notNil) {
 						this.setStatus("Inspection failed: " ++ error)
 					} {
@@ -556,8 +565,8 @@ BmcAssetEditor {
 		scenes = data[\scenes] ?? { #[] };
 		sceneList.items_(scenes.collect { |scene| scene[\path].asString });
 		if(scenes.notEmpty) {
-			sceneList.value_(0);
-			this.selectSceneAt(0)
+			sceneList.value_(sceneList.items.indexOfEqual(Bmc.session.scene) ?? { 0 });
+			this.selectSceneAt(sceneList.value)
 		} {
 			selectedScene = nil;
 			avatarList.items_(#[])
@@ -581,6 +590,7 @@ BmcAssetEditor {
 		if(index.inclusivelyBetween(0, scenes.size - 1).not) { ^this };
 		scene = scenes[index];
 		selectedScene = scene[\path];
+		Bmc.session.adopt(selectedProject, selectedScene, inspection);
 		avatars = scene[\avatarCandidates] ?? { #[] };
 		this.refreshAvatarList;
 		details.string_(if(compact) {
@@ -797,14 +807,36 @@ BmcAssetEditor {
 			}).play(AppClock);
 			window.onClose_(window.onClose.addFunc({
 				statusUpdater.stop;
+				Bmc.session.removeDependant(this);
 				if(pipelineWaiter.notNil) { pipelineWaiter.stop }
 			}));
 			this.refreshProjects;
+			Bmc.session.addDependant(this);
 			this.refreshClips;
 			readyAction.value(this);
 			if(hostWindow.isNil) { window.front }
 		}.defer;
 		^this
+	}
+
+	update { |session, what|
+		if(window.isNil or: { window.isClosed }) { ^this };
+		if(what == \project and: { selectedProject != session.project }) {
+			projectList.value_(Bmc.projects.indexOfEqual(session.project) ?? { 0 });
+			this.selectProject(session.project);
+		};
+		if(what == \selection and: { session.inspection.notNil }) {
+			selectedProject = session.project;
+			projectList.value_(Bmc.projects.indexOfEqual(selectedProject) ?? { 0 });
+			inspection = session.inspection;
+			sceneList.items_(inspection[\scenes].collect { |item| item[\path] });
+			sceneList.value_(sceneList.items.indexOfEqual(session.scene) ?? { 0 });
+			this.selectSceneAt(sceneList.value);
+		};
+		if(what == \target) {
+			var index = this.currentAvatars.detectIndex { |item| this.targetNameFor(item) == session.selectedTarget };
+			if(index.notNil) { avatarList.value_(index); avatarNameField.string_(session.selectedTarget.asString) };
+		};
 	}
 
 	close {
