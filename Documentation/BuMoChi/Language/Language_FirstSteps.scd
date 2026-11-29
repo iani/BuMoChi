@@ -277,3 +277,4 @@ Bmc.session.status.postln;
 
 Bmc.lists;
 Bmc.gui;
+Bmc.startPipeline;

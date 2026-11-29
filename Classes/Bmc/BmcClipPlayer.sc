@@ -33,10 +33,17 @@ BmcClipPlayer {
 		^output
 	}
 	compositionRule_ { |rule|
+		var cache;
 		compositionRule = if(rule.isNil or: { rule == \overwrite }) {
 			\overwrite
 		} {
 			Bmc.normalizeBones(rule)
+		};
+		// Apply the new mask to the cached frame immediately, even during
+		// a long interval between clip frames or while playback is paused.
+		if(avatar.notNil and: { name.notNil }) {
+			cache = avatar.sources.detect { |source| source.name == name };
+			if(cache.notNil) { cache.rule_(compositionRule) };
 		};
 		^compositionRule
 	}

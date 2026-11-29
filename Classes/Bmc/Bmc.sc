@@ -9,7 +9,7 @@ Bmc {
 	classvar <boneNames;
 	classvar <dispatcher, <recorder, <players, <library, <avatars, <wires, <modifiers;
 	classvar <soundFileLoader, <takeSonifier, <presetLibrary, <clipEditorWindow, <assetEditorWindow;
-	classvar <defaultAvatar, recordingName, recordingFormat, recorderPublisher;
+	classvar <defaultAvatar, recordingName, recordingFormat, recordingPath, recorderPublisher;
 	classvar <defaultXrAnimatorOutputPort, <defaultInputPort, <defaultDecoderPort;
 	classvar <defaultAvatarID, <defaultAvatarName, <defaultAvatarVmcPort;
 	classvar <scenes, <currentScene;
@@ -131,6 +131,29 @@ Bmc {
 			"--decoder-port", decoderPort.asString]).unixCmd({ |exitCode|
 			{ action.value(exitCode == 0) }.defer
 		}, false)
+	}
+
+	// Check the bridges as well as the service before starting animation.
+	*ensurePipeline { |action|
+		Routine {
+			var ready = false, checked = false, error, deadline = Main.elapsedTime + 15;
+			try {
+				this.pipelineReady({ |value| ready = value; checked = true });
+				while { checked.not and: { Main.elapsedTime < deadline } } { 0.1.wait };
+				if(ready.not) {
+					this.startPipeline;
+					while { ready.not and: { Main.elapsedTime < deadline } } {
+						checked = false;
+						this.pipelineReady({ |value| ready = value; checked = true });
+						while { checked.not and: { Main.elapsedTime < deadline } } { 0.1.wait };
+						if(ready.not) { 0.25.wait };
+					};
+				};
+				if(ready.not) { error = pipelineError ?? { "BuMoChi pipeline did not become ready; check encoder and decoder logs." } };
+			} { |exception| error = exception.errorString };
+			action.value(error);
+		}.play(AppClock);
+		^this
 	}
 
 	*startPipeline {
@@ -583,22 +606,23 @@ Bmc {
 	}
 
 	// ----- recording -----
-	*record { |name, avatar, source, capturePoint = \rawFrame, metadata|
-		^this.startRecording(name, avatar, source, capturePoint, metadata, \scd)
+	*record { |name, avatar, source, capturePoint = \rawFrame, metadata, path|
+		^this.startRecording(name, avatar, source, capturePoint, metadata, \scd, path)
 	}
 
-	*recordScd { |name, avatar, source, capturePoint = \rawFrame, metadata|
-		^this.startRecording(name, avatar, source, capturePoint, metadata, \scd)
+	*recordScd { |name, avatar, source, capturePoint = \rawFrame, metadata, path|
+		^this.startRecording(name, avatar, source, capturePoint, metadata, \scd, path)
 	}
 
-	*recordBmc { |name, avatar, source, capturePoint = \rawFrame, metadata|
-		^this.startRecording(name, avatar, source, capturePoint, metadata, \bmc)
+	*recordBmc { |name, avatar, source, capturePoint = \rawFrame, metadata, path|
+		^this.startRecording(name, avatar, source, capturePoint, metadata, \bmc, path)
 	}
 
-	*startRecording { |name, avatar, source, capturePoint, metadata, format|
+	*startRecording { |name, avatar, source, capturePoint, metadata, format, path|
 		if(recorder.isRecording) { Error("Bmc is already recording").throw };
 		recordingName = name;
 		recordingFormat = format;
+		recordingPath = path;
 		recorder.record(avatar, source, capturePoint, metadata);
 		recorderPublisher = if(capturePoint == \completedFrame) { defaultAvatar } { dispatcher };
 		recorderPublisher.addDependant(recorder);
@@ -616,13 +640,13 @@ Bmc {
 		clip = recorder.stop;
 		library.add(recordingName, clip);
 		if(recordingFormat == \bmc) {
-			library.save(recordingName)
+			library.save(recordingName, recordingPath)
 		} {
-			library.saveScd(recordingName)
+			library.saveScd(recordingName, recordingPath)
 		};
 		this.changed(\clipRecordingStopped, recordingName, clip);
 		recordingName = nil;
-		recordingFormat = nil;
+		recordingFormat = nil; recordingPath = nil;
 		^clip
 	}
 
@@ -630,7 +654,7 @@ Bmc {
 		if(recorderPublisher.notNil) { recorderPublisher.removeDependant(recorder) };
 		recorderPublisher = nil;
 		recordingName = nil;
-		recordingFormat = nil;
+		recordingFormat = nil; recordingPath = nil;
 		recorder.cancel;
 		^this
 	}

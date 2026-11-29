@@ -5,7 +5,7 @@ ScriptBrowser {
 	var <snippetList, <snippets, <snippetIndex = 0, saveButton, portMenu, <targetPorts = #[];
 	var <timeRangeSlider, <rangeStartBox, <rangeEndBox, <rangeStartTime, <rangeEndTime;
 	var <rangeStartIndex, <rangeEndIndex, timedIndices = #[], rangeTask;
-	var <playTask;
+	var <playTask, <saveAsButton, <fileNameField;
 	var <>targetPortProvider;
 	var lastEvaluationSent = false;
 	var <progressView, <progressPosition, <progressTime;
@@ -75,6 +75,9 @@ ScriptBrowser {
 					Pen.fillRect(Rect(0, progressPosition * (view.bounds.height - 5).max(0), 5, 5));
 				}
 			});
+		fileNameField = TextField().enabled_(false);
+		saveAsButton = Button().states_([["Save as:"]]).enabled_(false)
+			.action_({ this.saveAs });
 		statusText = StaticText().string_(directory);
 		runButton = Button().states_([["RUN"]]).enabled_(false)
 			.action_({ if(playTask.notNil) { this.stopRun } { this.runSelected } });
@@ -96,7 +99,8 @@ ScriptBrowser {
 			HLayout(
 				VLayout(HLayout(StaticText().string_("Current folder contents"), enterButton, upButton,
 					Button().states_([["TOP"]]).action_({ this.top })), folderList),
-				VLayout(StaticText().string_("Selected item contents"), fileList)
+				VLayout(StaticText().string_("Selected folder contents"), fileList,
+					HLayout(saveAsButton, [fileNameField, stretch: 1]))
 			),
 			HLayout([timeRangeSlider, stretch: 1], rangeStartBox, rangeEndBox,
 				StaticText().string_("s"), runButton,
@@ -252,6 +256,7 @@ ScriptBrowser {
 	clearSelection {
 		this.stopRun;
 		selectedFile = nil;
+		fileNameField.string_("").enabled_(false); saveAsButton.enabled_(false);
 		loadingText = true; scriptText.string_(""); loadingText = false;
 		savedSource = ""; parsedSource = nil; snippets = #[]; snippetList.items_(#[]);
 		this.clearTimeRange;
@@ -304,6 +309,8 @@ ScriptBrowser {
 			loadingText = true; scriptText.string_(diskSource); loadingText = false;
 			savedSource = scriptText.string;
 			selectedFile = path;
+			fileNameField.string_(PathName(path).fileName).enabled_(true);
+			saveAsButton.enabled_(true);
 			saveButton.enabled_(true).value_(0);
 			this.rebuildSnippets(savedSource);
 			this.selectSnippet(0);
@@ -552,6 +559,35 @@ ScriptBrowser {
 		scriptText.select(entry[\selectionStart] + entry[\selectionLength],
 			entry[\selectionLength].neg);
 		^this
+	}
+
+	saveAs {
+		var name = fileNameField.string.stripWhiteSpace, path, file, source = scriptText.string, index;
+		if(selectedFile.isNil) { ^false };
+		try {
+			if(name.isEmpty or: { name.contains($/) } or: { name.contains($\\) }
+				or: { name == "." } or: { name == ".." }) {
+				Error("Enter a filename without a folder path").throw
+			};
+			if(name.endsWith(".scd").not) { name = name ++ ".scd" };
+			path = PathName(selectedFile).pathOnly +/+ name;
+			if(path == selectedFile) { ^this.save };
+			if(File.exists(path)) { Error("File already exists: " ++ path).throw };
+			file = File(path, "w");
+			if(file.isOpen.not) { Error("Could not create script: " ++ path).throw };
+			protect { file.write(source) } { file.close };
+			if(File.readAllString(path) != source) { Error("Script save could not be verified").throw };
+			this.stopRun;
+			savedSource = source; diskSource = source;
+			this.refresh;
+			index = folders.indexOfEqual(path);
+			if(index.notNil) { this.selectFolder(index) } {
+				index = files.indexOfEqual(path);
+				if(index.notNil) { this.selectFile(index) } { this.previewFile(path) };
+			};
+			statusText.string_("Saved: " ++ path);
+		} { |error| this.reportError(error); ^false };
+		^true
 	}
 
 	save {

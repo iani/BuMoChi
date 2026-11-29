@@ -180,6 +180,17 @@ BmcGodotScene {
 		^this
 	}
 	open { |action|
+		var revision = BmcSession.default.revision;
+		Bmc.ensurePipeline({ |error|
+			if(error.notNil) { action.value(this, error) } {
+				if(BmcSession.default.revision != revision) {
+					action.value(this, "Scene start superseded by a newer selection");
+				} { this.openWithPipeline(action) };
+			};
+		});
+		^this
+	}
+	openWithPipeline { |action|
 		this.load({ |scene, error|
 			if(error.notNil) { action.value(this, error) } {
 				Bmc.playGodotScene(project, path, BmcSession.default.ports, { |data, launchError|
