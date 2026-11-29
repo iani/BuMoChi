@@ -111,8 +111,6 @@ BmcLists {
 				})
 			});
 			window.layout = VLayout(
-				HLayout(pipelineButton, resetButton, xrButton),
-				HLayout(listeningBox, cameraDataBox, runningBox, sceneButton, cameraButton),
 				HLayout(
 					[this.listColumn("Projects", projectList), stretch: 1],
 					[this.listColumn("Scenes (enter to load,\nshift-enter to start)", sceneList), stretch: 1],
@@ -126,7 +124,9 @@ BmcLists {
 				liveCodeField,
 				HLayout(Button().states_([["Refresh"]]).action_({ this.refresh }), [statusText, stretch: 1]),
 				HLayout(StaticText().string_("Enter name of clip to record"),
-					[recordNameField, stretch: 1], recordButton)
+					[recordNameField, stretch: 1], recordButton),
+				HLayout(pipelineButton, resetButton, xrButton),
+				HLayout(listeningBox, cameraDataBox, runningBox, sceneButton, cameraButton)
 			);
 			Bmc.session.addDependant(this);
 			this.refresh;

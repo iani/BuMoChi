@@ -2,7 +2,6 @@
 
 ---
 
-
 I read [Language.md](</Users/iani/Obsidian/Iani/Projects/260715_ICLC27/AppsAndCode/BuMoChi/Documentation/BuMoChi/Language/Language.md>) and compared it with the current implementation. **The proposal is feasible.** The clip-control portion can build substantially on existing code; most stage-control features need a small runtime command receiver inside Godot.
 
 I recommend starting with an expressive **SuperCollider API**, without a separate parser. That gives us a live-coding language immediately, while leaving its shorthand syntax open to refinement. I haven’t changed any files.
@@ -122,14 +121,14 @@ The bundled VMC receiver currently handles bone and facial-blend packets, not ge
 
 **The additional features**
 
-| Feature | Feasibility and suggested approach |
-|---|---|
-| Camera movement | Straightforward: control a named `Camera3D` or its parent rig. Begin with position, rotation, look-at, and field of view; add timed transitions afterward. [Camera3D](https://docs.godotengine.org/en/stable/classes/class_camera3d.html) |
-| Floor dimensions, color, position | Straightforward for a designated floor node. Define whether resizing changes only its appearance or also its collision shape. Use a separate material instance when changing one object’s color. |
-| Stage objects | Practical: register reusable object scenes, instantiate them by name, and return an instance handle for subsequent movement/removal. Godot directly supports scene instantiation. [PackedScene](https://docs.godotengine.org/en/stable/classes/class_packedscene.html) |
-| Stage background | Straightforward for a solid color or sky/environment. Image and video backgrounds need separate representations. [Environment](https://docs.godotengine.org/en/stable/classes/class_environment.html) |
-| Transparent figure overlay | Feasible, but “overlay” needs definition: a translucent avatar in the 3D scene, a ghost of an earlier pose, or a figure always drawn over the image are different implementations. Transparency can introduce sorting artifacts and rendering costs. [GeometryInstance3D](https://docs.godotengine.org/en/stable/classes/class_geometryinstance3d.html) |
-| Video playback | Feasible, including video on a surface inside the 3D environment. Godot’s built-in format is Ogg Theora; other formats require extensions. Accurate seeking, variable speed, reverse playback, and synchronization need a separate investigation before promising clip-like controls. [Playing videos](https://docs.godotengine.org/en/stable/tutorials/animation/playing_videos.html) |
+| Feature                           | Feasibility and suggested approach                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Camera movement                   | Straightforward: control a named `Camera3D` or its parent rig. Begin with position, rotation, look-at, and field of view; add timed transitions afterward. [Camera3D](https://docs.godotengine.org/en/stable/classes/class_camera3d.html)                                                                                                                                              |
+| Floor dimensions, color, position | Straightforward for a designated floor node. Define whether resizing changes only its appearance or also its collision shape. Use a separate material instance when changing one object’s color.                                                                                                                                                                                       |
+| Stage objects                     | Practical: register reusable object scenes, instantiate them by name, and return an instance handle for subsequent movement/removal. Godot directly supports scene instantiation. [PackedScene](https://docs.godotengine.org/en/stable/classes/class_packedscene.html)                                                                                                                 |
+| Stage background                  | Straightforward for a solid color or sky/environment. Image and video backgrounds need separate representations. [Environment](https://docs.godotengine.org/en/stable/classes/class_environment.html)                                                                                                                                                                                  |
+| Transparent figure overlay        | Feasible, but “overlay” needs definition: a translucent avatar in the 3D scene, a ghost of an earlier pose, or a figure always drawn over the image are different implementations. Transparency can introduce sorting artifacts and rendering costs. [GeometryInstance3D](https://docs.godotengine.org/en/stable/classes/class_geometryinstance3d.html)                                |
+| Video playback                    | Feasible, including video on a surface inside the 3D environment. Godot’s built-in format is Ogg Theora; other formats require extensions. Accurate seeking, variable speed, reverse playback, and synchronization need a separate investigation before promising clip-like controls. [Playing videos](https://docs.godotengine.org/en/stable/tutorials/animation/playing_videos.html) |
 
 For the first implementation, I would prioritize project/scene selection, avatar lookup, segment playback, named players, stopping, speed, looping, and bone selection. Then add the Godot command receiver with avatar placement/visibility and camera control.
 

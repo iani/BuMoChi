@@ -83,6 +83,7 @@ func _inspect_scene(scene_path: String, project_tracker_defaults: Dictionary) ->
 		"loadable": false,
 		"rootName": "",
 		"avatarCandidates": [],
+		"cameras": [],
 		"trackerInterfaces": [],
 		"errors": []
 	}
@@ -114,6 +115,8 @@ func _assign_effective_ports(report: Dictionary, project_tracker_defaults: Dicti
 
 
 func _scan_node(node: Node, scene_root: Node, report: Dictionary) -> void:
+	if node is Camera3D:
+		report.cameras.append({"name": str(node.name), "nodePath": str(scene_root.get_path_to(node))})
 	var explicit_name := str(node.get_meta("bumochi_avatar_name", ""))
 	var is_xr_avatar := node.get_class() == "XRNode3D" and _has_property(node, "tracker")
 	if not explicit_name.is_empty() or is_xr_avatar:
